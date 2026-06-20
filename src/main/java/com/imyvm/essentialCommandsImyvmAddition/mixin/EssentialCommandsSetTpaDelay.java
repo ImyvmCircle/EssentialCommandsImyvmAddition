@@ -5,7 +5,7 @@ import com.fibermc.essentialcommands.teleportation.QueuedTeleport;
 import com.imyvm.essentialCommandsImyvmAddition.EconomyUtil;
 import com.imyvm.essentialCommandsImyvmAddition.EssentialCommandsImyvmAdditionMain;
 import dev.jpcode.eccore.util.TimeUtil;
-import net.minecraft.text.Text;
+import net.minecraft.network.chat.Component;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
@@ -16,8 +16,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public class EssentialCommandsSetTpaDelay {
     @Shadow(remap = false)
     private int ticksRemaining;
-    @Inject(method = "<init>(Lcom/fibermc/essentialcommands/playerdata/PlayerData;Lnet/minecraft/text/Text;)V", at = @At("RETURN"))
-    private void setDelay(PlayerData playerData, Text destName, CallbackInfo ci) {
+    @Inject(method = "<init>(Lcom/fibermc/essentialcommands/playerdata/PlayerData;Lnet/minecraft/network/chat/Component;)V", at = @At("RETURN"))
+    private void setDelay(PlayerData playerData, Component destName, CallbackInfo ci) {
         var expression = EssentialCommandsImyvmAdditionMain.INSTANCE.getECONOMY_CONFIG().getTPA_DELAY();
         var type = EconomyUtil.OperationType.TPA;
         var delay = EconomyUtil.INSTANCE.calculate(

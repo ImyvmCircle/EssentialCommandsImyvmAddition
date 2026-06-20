@@ -8,17 +8,17 @@ import com.mojang.brigadier.arguments.IntegerArgumentType.integer
 import com.mojang.brigadier.arguments.StringArgumentType.getString
 import com.mojang.brigadier.arguments.StringArgumentType.word
 import com.mojang.brigadier.context.CommandContext
-import net.minecraft.command.argument.EntityArgumentType.getPlayer
-import net.minecraft.command.argument.EntityArgumentType.player
-import net.minecraft.server.command.CommandManager.argument
-import net.minecraft.server.command.CommandManager.literal
-import net.minecraft.server.command.ServerCommandSource
+import net.minecraft.commands.CommandSourceStack
+import net.minecraft.commands.arguments.EntityArgument.getPlayer
+import net.minecraft.commands.arguments.EntityArgument.player
+import net.minecraft.commands.Commands.argument
+import net.minecraft.commands.Commands.literal
 
 fun register(
-    dispatcher: CommandDispatcher<ServerCommandSource>
+    dispatcher: CommandDispatcher<CommandSourceStack>
 ) {
     val builder = literal("homewarp")
-        .requires(ServerCommandSource::isExecutedByPlayer)
+        .requires(CommandSourceStack::isPlayer)
         .then(literal("tp")
             .then(argument("homewarpname", word())
                 .suggests(WarpHomeSuggestion.STRING_SUGGESTIONS_PROVIDER)
@@ -34,8 +34,8 @@ fun register(
                 ListCommandFactory.create(
                     ECText.getInstance().getString("cmd.warp.list.start"),
                     "homewarp tp"
-                ) { context: CommandContext<ServerCommandSource> ->
-                    HomeWarpManager.getAccessibleWarps(context.source.playerOrThrow)
+                ) { context: CommandContext<CommandSourceStack> ->
+                    HomeWarpManager.getAccessibleWarps(context.source.playerOrException)
                 }
             )
         )
@@ -64,7 +64,7 @@ fun register(
                 .executes{ context ->
                     HomeWarpManager.changeHomeWarpMode(
                         getString(context, "homewarpname"),
-                        context.source.playerOrThrow
+                        context.source.playerOrException
                     )
                     1
                 }

@@ -4,16 +4,16 @@ import com.fibermc.essentialcommands.playerdata.PlayerData
 import com.mojang.brigadier.Command
 import com.mojang.brigadier.context.CommandContext
 import com.mojang.brigadier.exceptions.CommandSyntaxException
-import net.minecraft.server.command.ServerCommandSource
-import net.minecraft.server.network.ServerPlayerEntity
+import net.minecraft.commands.CommandSourceStack
+import net.minecraft.server.level.ServerPlayer
 
 @Throws(CommandSyntaxException::class)
 fun homeWarpDelPlayerCommand(
-    context: CommandContext<ServerCommandSource>,
+    context: CommandContext<CommandSourceStack>,
     homeWarpName: String,
-    playerNeedRemove: ServerPlayerEntity
+    playerNeedRemove: ServerPlayer
 ): Int {
-    val senderPlayer = context.source.playerOrThrow
+    val senderPlayer = context.source.playerOrException
     val senderPlayerData = PlayerData.access(senderPlayer)
     try {
         HomeWarpManager.delFromHomeWarp(homeWarpName, senderPlayer, playerNeedRemove)

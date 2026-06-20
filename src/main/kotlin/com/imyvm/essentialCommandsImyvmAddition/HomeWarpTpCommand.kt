@@ -8,13 +8,13 @@ import com.mojang.brigadier.Command
 import com.mojang.brigadier.arguments.StringArgumentType
 import com.mojang.brigadier.context.CommandContext
 import com.mojang.brigadier.exceptions.CommandSyntaxException
-import net.minecraft.server.command.ServerCommandSource
+import net.minecraft.commands.CommandSourceStack
 
 @Throws(CommandSyntaxException::class)
 fun homeWarpTpCommand(
-    context: CommandContext<ServerCommandSource>,
+    context: CommandContext<CommandSourceStack>,
 ): Int {
-    val senderPlayer = context.source.playerOrThrow
+    val senderPlayer = context.source.playerOrException
     val ecText = ECText.access(senderPlayer)
     val warpName = StringArgumentType.getString(context, "homewarpname")
     val warpNameText = ecText.accent(warpName)

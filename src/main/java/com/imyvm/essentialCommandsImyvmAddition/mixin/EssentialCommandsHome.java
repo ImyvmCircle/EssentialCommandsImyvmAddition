@@ -13,7 +13,7 @@ import com.mojang.brigadier.Message;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.brigadier.exceptions.SimpleCommandExceptionType;
 import dev.jpcode.eccore.util.TimeUtil;
-import net.minecraft.text.Text;
+import net.minecraft.network.chat.Component;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -35,7 +35,7 @@ public class EssentialCommandsHome {
             Message msg = ecText.getText(
                     "cmd.home.tp.error.not_found",
                     TextFormatType.Error,
-                    Text.literal(homeName));
+                    Component.literal(homeName));
             throw new CommandSyntaxException(new SimpleCommandExceptionType(msg), msg);
         }
         EconomyUtil.INSTANCE.homeAndBackCheckBalanceAndCooldown(loc, playerEntity, EconomyUtil.OperationType.HOME);

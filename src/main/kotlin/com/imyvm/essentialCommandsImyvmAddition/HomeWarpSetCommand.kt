@@ -7,15 +7,15 @@ import com.imyvm.economy.EconomyMod
 import com.mojang.brigadier.Command
 import com.mojang.brigadier.context.CommandContext
 import com.mojang.brigadier.exceptions.CommandSyntaxException
-import net.minecraft.server.command.ServerCommandSource
+import net.minecraft.commands.CommandSourceStack
 
 @Throws(CommandSyntaxException::class)
 fun homeWarpSetCommand(
-    context: CommandContext<ServerCommandSource>,
+    context: CommandContext<CommandSourceStack>,
     homeWarpName: String,
     type: Int
 ): Int {
-    val senderPlayer = context.source.playerOrThrow
+    val senderPlayer = context.source.playerOrException
     val senderPlayerData = PlayerData.access(senderPlayer)
     val senderPlayerEconomyData = EconomyMod.data.getOrCreate(senderPlayer)
     val warpNameText = ECText.access(senderPlayer).accent(homeWarpName)

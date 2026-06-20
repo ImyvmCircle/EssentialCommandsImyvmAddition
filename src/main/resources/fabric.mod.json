@@ -8,10 +8,10 @@
 		"DreamRain"
 	],
 	"contact": {
-		"homepage": "https://fabricmc.net/",
-		"sources": "https://github.com/FabricMC/fabric-example-mod"
+		"homepage": "https://github.com/ImyvmCircle",
+		"sources": "https://github.com/ImyvmCircle/EssentialCommandsImyvmAddition"
 	},
-	"license": "AGPL-3.0",
+	"license": "MIT",
 	"environment": "*",
 	"entrypoints": {
 		"main": [
@@ -25,13 +25,13 @@
 		"essential-commands-imyvm-addition.mixins.json"
 	],
 	"depends": {
-		"fabricloader": ">=0.15.11",
-		"minecraft": "~1.21",
-		"java": ">=17",
+		"fabricloader": ">=0.19.3",
+		"minecraft": ">=26.2-",
+		"java": ">=25",
 		"fabric-api": "*",
-		"fabric-language-kotlin": ">=1.9.10",
-		"imyvm_economy": ">=1.2.4",
-		"essential_commands": ">=0.33.2-mc1.20"
+		"fabric-language-kotlin": ">=1.13.12+kotlin.2.4.0",
+		"imyvm_economy": ">=26.2-1.2.7",
+		"essential_commands": ">=0.40.0-"
 	},
 	"suggests": {
 		"another-mod": "*"

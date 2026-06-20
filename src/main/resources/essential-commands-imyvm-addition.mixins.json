@@ -1,12 +1,11 @@
 {
   "required": true,
   "package": "com.imyvm.essentialCommandsImyvmAddition.mixin",
-  "compatibilityLevel": "JAVA_17",
+  "compatibilityLevel": "JAVA_25",
   "mixins": [
     "EssentialCommandsBack",
     "EssentialCommandsHome",
     "EssentialCommandsHomeSet",
-    "EssentialCommandsLangMixin",
     "EssentialCommandsSendDelay",
     "EssentialCommandsSetTpaDelay",
     "EssentialCommandsTakeMoney",

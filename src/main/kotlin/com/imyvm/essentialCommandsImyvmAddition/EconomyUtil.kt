@@ -15,9 +15,9 @@ import com.imyvm.essentialCommandsImyvmAddition.EssentialCommandsImyvmAdditionMa
 import com.mojang.brigadier.context.CommandContext
 import com.mojang.brigadier.exceptions.CommandSyntaxException
 import com.mojang.brigadier.exceptions.SimpleCommandExceptionType
-import net.minecraft.server.command.ServerCommandSource
-import net.minecraft.server.network.ServerPlayerEntity
-import net.minecraft.util.math.Vec3d
+import net.minecraft.commands.CommandSourceStack
+import net.minecraft.server.level.ServerPlayer
+import net.minecraft.world.phys.Vec3
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable
 import java.time.LocalDateTime
 import java.util.UUID
@@ -36,12 +36,12 @@ object EconomyUtil {
 
     data class TeleportData (
         val operationType: OperationType,
-        val playerEntity: ServerPlayerEntity,
+        val playerEntity: ServerPlayer,
         val balanceShouldTake: Long
     )
 
     data class TeleportKey (
-        val location: Vec3d,
+        val location: Vec3,
         val playerUUID: UUID
     )
 
@@ -83,12 +83,12 @@ object EconomyUtil {
         teleportDataMap.remove(key)
     }
 
-    fun getOperationMoneyShouldTake(playerEntity: ServerPlayerEntity, location: MinecraftLocation): TeleportData {
+    fun getOperationMoneyShouldTake(playerEntity: ServerPlayer, location: MinecraftLocation): TeleportData {
         val key = TeleportKey(location.pos(), playerEntity.uuid)
         return teleportDataMap[key] ?: TeleportData(NONE, playerEntity,0)
     }
 
-    fun playerCommandCountAdd(playerEntity: ServerPlayerEntity, operationType: OperationType) {
+    fun playerCommandCountAdd(playerEntity: ServerPlayer, operationType: OperationType) {
         when (operationType) {
             TPA -> playerDataMap[playerEntity.uuid]!!.tpaCount += 1
             HOME -> playerDataMap[playerEntity.uuid]!!.homeUseCount += 1
@@ -98,7 +98,7 @@ object EconomyUtil {
         }
     }
 
-    fun getPlayerCommandCount(playerEntity: ServerPlayerEntity, operationType: OperationType) :Int {
+    fun getPlayerCommandCount(playerEntity: ServerPlayer, operationType: OperationType) :Int {
         if (!playerDataMap.containsKey(playerEntity.uuid)) {
             playerDataMap[playerEntity.uuid] =
                 PlayerData(
@@ -117,7 +117,7 @@ object EconomyUtil {
         }
     }
 
-    private fun getPlayerCommandCooldown(playerEntity: ServerPlayerEntity, operationType: OperationType): LocalDateTime {
+    private fun getPlayerCommandCooldown(playerEntity: ServerPlayer, operationType: OperationType): LocalDateTime {
         if (!playerDataMap.containsKey(playerEntity.uuid)) {
             playerDataMap[playerEntity.uuid] =
                 PlayerData(
@@ -135,7 +135,7 @@ object EconomyUtil {
         }
     }
 
-    fun updatePlayerCommandCooldown(playerEntity: ServerPlayerEntity, operationType: OperationType) {
+    fun updatePlayerCommandCooldown(playerEntity: ServerPlayer, operationType: OperationType) {
         when (operationType) {
             HOME -> {
                 val expression = ECONOMY_CONFIG.HOME_TP_COOLDOWN.with(
@@ -166,7 +166,7 @@ object EconomyUtil {
     }
 
     @Throws(CommandSyntaxException::class)
-    fun tpaCheckBalanceAndCooldown(context: CommandContext<ServerCommandSource>, cir: CallbackInfoReturnable<Int?>) {
+    fun tpaCheckBalanceAndCooldown(context: CommandContext<CommandSourceStack>, cir: CallbackInfoReturnable<Int?>) {
         val playerEntity = context.source.player ?: throw NO_SUCH_PLAYER.create()
         val playerEntityEconomyData = EconomyMod.data.getOrCreate(playerEntity)
         val balance = playerEntityEconomyData.money
@@ -184,13 +184,13 @@ object EconomyUtil {
             cir.setReturnValue(0)
             throw NO_ENOUGH_MONEY.create()
         }
-        val key = TeleportKey(playerEntity.pos, playerEntity.uuid)
+        val key = TeleportKey(playerEntity.position(), playerEntity.uuid)
         val data = TeleportData(TPA, playerEntity, moneyShouldTake * 100)
         teleportDataMap[key] = data
     }
 
     @Throws(CommandSyntaxException::class)
-    fun homeAndBackCheckBalanceAndCooldown(location: MinecraftLocation, playerEntity: ServerPlayerEntity, operationType: OperationType) {
+    fun homeAndBackCheckBalanceAndCooldown(location: MinecraftLocation, playerEntity: ServerPlayer, operationType: OperationType) {
         val playerEntityEconomyData = EconomyMod.data.getOrCreate(playerEntity)
         val balance = playerEntityEconomyData.money
         if (LocalDateTime.now().isBefore(getPlayerCommandCooldown(playerEntity, operationType))) {
@@ -219,7 +219,7 @@ object EconomyUtil {
     }
 
     @Throws(CommandSyntaxException::class)
-    fun homeWarpCheckMoneyAndCoolDown(location: MinecraftLocation, warpName: String, player: ServerPlayerEntity): Boolean {
+    fun homeWarpCheckMoneyAndCoolDown(location: MinecraftLocation, warpName: String, player: ServerPlayer): Boolean {
         if (!HomeWarpManager.getFreePermission(warpName, player)) {
             val playerEntityEconomyData = EconomyMod.data.getOrCreate(player)
             val balance = playerEntityEconomyData.money

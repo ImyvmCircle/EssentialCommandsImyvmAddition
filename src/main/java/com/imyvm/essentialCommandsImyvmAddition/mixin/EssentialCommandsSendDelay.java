@@ -12,7 +12,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(TeleportManager.class)
 public class EssentialCommandsSendDelay {
-    @Inject(method = "queueTeleport(Lcom/fibermc/essentialcommands/teleportation/QueuedTeleport;)V", at = @At(value = "INVOKE", target = "Lcom/fibermc/essentialcommands/playerdata/PlayerData;sendMessage(Ljava/lang/String;[Lnet/minecraft/text/Text;)V", ordinal = 1), cancellable = true)
+    @Inject(method = "queueTeleport(Lcom/fibermc/essentialcommands/teleportation/QueuedTeleport;)V", at = @At(value = "INVOKE", target = "Lcom/fibermc/essentialcommands/playerdata/PlayerData;sendMessage(Ljava/lang/String;[Lnet/minecraft/network/chat/Component;)V", ordinal = 1), cancellable = true)
     private void sendDelay(QueuedTeleport queuedTeleport, CallbackInfo ci) {
         ci.cancel();
         var playerData = queuedTeleport.getPlayerData();

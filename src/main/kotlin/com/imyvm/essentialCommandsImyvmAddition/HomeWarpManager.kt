@@ -10,18 +10,19 @@ import com.imyvm.essentialCommandsImyvmAddition.EssentialCommandsImyvmAdditionMa
 import com.mojang.brigadier.StringReader
 import com.mojang.brigadier.exceptions.CommandSyntaxException
 import com.mojang.brigadier.exceptions.SimpleCommandExceptionType
+import com.mojang.serialization.Codec
 import net.fabricmc.fabric.api.event.Event
 import net.fabricmc.fabric.api.event.EventFactory
-import net.minecraft.nbt.NbtCompound
+import net.minecraft.nbt.CompoundTag
+import net.minecraft.nbt.NbtAccounter
 import net.minecraft.nbt.NbtIo
-import net.minecraft.nbt.NbtSizeTracker
-import net.minecraft.registry.DynamicRegistryManager
-import net.minecraft.registry.RegistryWrapper
+import net.minecraft.resources.Identifier
 import net.minecraft.server.MinecraftServer
-import net.minecraft.server.network.ServerPlayerEntity
-import net.minecraft.util.WorldSavePath
-import net.minecraft.world.PersistentState
-import java.io.File
+import net.minecraft.server.level.ServerPlayer
+import net.minecraft.util.datafix.DataFixTypes
+import net.minecraft.world.level.saveddata.SavedData
+import net.minecraft.world.level.saveddata.SavedDataType
+import net.minecraft.world.level.storage.LevelResource
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
@@ -35,11 +36,24 @@ import java.util.stream.Stream
 ** */
 data class ParsedData(val flag: Int, val owner: String, val joinlist: MutableList<String>, val blacklist: MutableList<String>)
 
-object HomeWarpManager: PersistentState() {
-    private val homeWarps: WarpStorage = WarpStorage()
-    private var saveDir: Path? = null
-    private var worldDataFile: File? = null
+object HomeWarpManager: SavedData() {
+    private var homeWarps: WarpStorage = WarpStorage()
+    private var server: MinecraftServer? = null
     private const val HOME_WARP_KEYS = "homewarps"
+    private const val LEGACY_SAVE_DIR = "essentialcommandsimyvmaddition"
+    private const val LEGACY_SAVE_FILE = "world_data.dat"
+
+    private val CODEC: Codec<HomeWarpManager> = CompoundTag.CODEC.xmap(
+        { tag -> loadFromNbt(tag) },
+        { manager -> manager.asNbt() }
+    )
+
+    val TYPE: SavedDataType<HomeWarpManager> = SavedDataType(
+        Identifier.fromNamespaceAndPath("essential-commands-imyvm-addition", "world_data"),
+        { this },
+        CODEC,
+        DataFixTypes.SAVED_DATA_COMMAND_STORAGE
+    )
 
     private val NO_SUCH_HOME_WARP = SimpleCommandExceptionType(
         ECText.getInstance().getText(
@@ -63,37 +77,51 @@ object HomeWarpManager: PersistentState() {
     )
 
     fun onServerStart(server: MinecraftServer) {
-        this.saveDir = server.getSavePath(WorldSavePath.ROOT).resolve("essentialcommandsimyvmaddition")
-        try {
-            saveDir?.let { Files.createDirectories(it) }
-        } catch (e:IOException) {
-            e.printStackTrace()
+        this.server = server
+        server.getDataStorage().computeIfAbsent(TYPE)
+        migrateLegacyWorldData(server)
+        warpsLoadEvent.invoker().accept(homeWarps)
+    }
+
+    private fun migrateLegacyWorldData(server: MinecraftServer) {
+        val legacyDataFile = server.getWorldPath(LevelResource.ROOT)
+            .resolve(LEGACY_SAVE_DIR)
+            .resolve(LEGACY_SAVE_FILE)
+
+        if (homeWarps.isNotEmpty() || !Files.isRegularFile(legacyDataFile) || Files.size(legacyDataFile) == 0L) {
+            return
         }
 
-        this.worldDataFile = saveDir?.resolve("world_data.dat")?.toFile()
-
         try {
-            val fileExisted = !worldDataFile!!.createNewFile()
-            if (fileExisted && worldDataFile!!.length() > 0) {
-                this.fromNbt(NbtIo.readCompressed(worldDataFile!!.toPath(), NbtSizeTracker.ofUnlimitedBytes()).getCompound("data"))
-            } else {
-                this.markDirty()
-                this.save(server.registryManager)
-            }
+            val tag = NbtIo.readCompressed(legacyDataFile, NbtAccounter.unlimitedHeap())
+                .getCompoundOrEmpty("data")
+            loadFromNbt(tag)
+            setDirty()
+            server.getDataStorage().scheduleSave()
+            EssentialCommandsImyvmAdditionMain.LOGGER.info(
+                "Migrated legacy HomeWarps data from {}",
+                legacyDataFile
+            )
         } catch (e: IOException) {
             EssentialCommandsImyvmAdditionMain.LOGGER.error(
-                String.format(
-                    "An unexpected error occoured while loading the Essential Commands World Data file (Path: '%s')",
-                    worldDataFile!!.path
-                ))
+                "An unexpected error occurred while loading the legacy Essential Commands World Data file (Path: '{}')",
+                legacyDataFile
+            )
             e.printStackTrace()
         }
     }
 
-    private fun fromNbt(tag: NbtCompound) {
-        val warpsNbt = tag.getCompound(this.HOME_WARP_KEYS)
-        homeWarps.loadNbt(warpsNbt)
-        warpsLoadEvent.invoker().accept(homeWarps)
+    private fun loadFromNbt(tag: CompoundTag): HomeWarpManager {
+        homeWarps = WarpStorage.fromNbt(tag.getCompoundOrEmpty(HOME_WARP_KEYS))
+        return this
+    }
+
+    private fun asNbt(): CompoundTag {
+        val nbt = CompoundTag()
+        val warpsNbt = CompoundTag()
+        homeWarps.writeNbt(warpsNbt)
+        nbt.put(HOME_WARP_KEYS, warpsNbt)
+        return nbt
     }
 
     private val warpsLoadEvent: Event<Consumer<WarpStorage?>> = EventFactory.createArrayBacked(
@@ -106,47 +134,36 @@ object HomeWarpManager: PersistentState() {
         }
     }
 
-    private fun save(warpperLoockup:RegistryWrapper.WrapperLookup) {
-        EssentialCommandsImyvmAdditionMain.LOGGER.info("Saving world_data.dat (HomeWarps)...")
-        super.save(worldDataFile, warpperLoockup)
-        EssentialCommandsImyvmAdditionMain.LOGGER.info("world_data.dat saved.")
-    }
-
-    override fun writeNbt(nbt: NbtCompound, registryLookup: RegistryWrapper.WrapperLookup?): NbtCompound {
-        // Warps to NBT
-        val warpsNbt = NbtCompound()
-        homeWarps.writeNbt(warpsNbt)
-        nbt.put(this.HOME_WARP_KEYS, warpsNbt)
-        return nbt
+    private fun queueSave() {
+        setDirty()
+        server?.getDataStorage()?.scheduleSave()
     }
 
     @Throws(CommandSyntaxException::class)
-    fun setHomeWarp(warpName: String?, location: MinecraftLocation?, owner: ServerPlayerEntity, type: Int) {
+    fun setHomeWarp(warpName: String?, location: MinecraftLocation?, owner: ServerPlayer, type: Int) {
         homeWarps.putCommand(
             warpName, WarpLocation(
                 location,
-                "${type};${owner.uuidAsString};\"0\";\"0\"",
+                "${type};${owner.getStringUUID()};\"0\";\"0\"",
                 warpName,
             )
         )
-        markDirty()
-        this.save(DynamicRegistryManager.EMPTY)
+        queueSave()
     }
 
     @Throws(CommandSyntaxException::class)
-    fun addToHomeWarp(warpName: String, senderPlayerEntity: ServerPlayerEntity, playerNeedAdd: ServerPlayerEntity) {
+    fun addToHomeWarp(warpName: String, senderPlayerEntity: ServerPlayer, playerNeedAdd: ServerPlayer) {
         val warpLocation = homeWarps[warpName] ?: throw NO_SUCH_HOME_WARP.create()
         val oldPermissionString = warpLocation.permissionString
         val data = parseString(oldPermissionString)
-        if (data.owner != senderPlayerEntity.uuidAsString) {
+        if (data.owner != senderPlayerEntity.getStringUUID()) {
             throw NO_SUCH_HOME_WARP.create()
         }
-        if (!data.joinlist.contains(playerNeedAdd.uuidAsString)) {
-            data.joinlist.add(playerNeedAdd.uuidAsString)
+        if (!data.joinlist.contains(playerNeedAdd.getStringUUID())) {
+            data.joinlist.add(playerNeedAdd.getStringUUID())
             val newPermissionString = composeString(data)
             changeHomeWarpPermissiongString(warpName, newPermissionString)
-            markDirty()
-            this.save(DynamicRegistryManager.EMPTY)
+            queueSave()
         } else {
             val message = StringReader(playerNeedAdd.name.string)
             throw HOME_WARP_PLAYER_ALREADY_EXISTS.createWithContext(message)
@@ -154,14 +171,13 @@ object HomeWarpManager: PersistentState() {
     }
 
     @Throws(CommandSyntaxException::class)
-    fun delHomeWarp(warpName: String, senderPlayerEntity: ServerPlayerEntity): Boolean {
+    fun delHomeWarp(warpName: String, senderPlayerEntity: ServerPlayer): Boolean {
         val warpLocation = homeWarps[warpName] ?: throw NO_SUCH_HOME_WARP.create()
         val oldPermissionString = warpLocation.permissionString
         val data = parseString(oldPermissionString)
-        if (data.owner == senderPlayerEntity.uuidAsString) {
+        if (data.owner == senderPlayerEntity.getStringUUID()) {
             val prevValue: WarpLocation? = homeWarps.remove(warpName)
-            markDirty()
-            this.save(DynamicRegistryManager.EMPTY)
+            queueSave()
             return prevValue != null
         } else {
                throw NO_SUCH_HOME_WARP.create()
@@ -169,12 +185,12 @@ object HomeWarpManager: PersistentState() {
     }
 
     @Throws(CommandSyntaxException::class)
-    fun delFromHomeWarp(warpName: String, senderPlayerEntity: ServerPlayerEntity, playerNeedRemove: ServerPlayerEntity) {
+    fun delFromHomeWarp(warpName: String, senderPlayerEntity: ServerPlayer, playerNeedRemove: ServerPlayer) {
         val warpLocation = homeWarps[warpName] ?: throw NO_SUCH_HOME_WARP.create()
         val oldPermissionString = warpLocation.permissionString
         val data = parseString(oldPermissionString)
-        val uuid = playerNeedRemove.uuidAsString
-        if (data.owner != senderPlayerEntity.uuidAsString) {
+        val uuid = playerNeedRemove.getStringUUID()
+        if (data.owner != senderPlayerEntity.getStringUUID()) {
             throw NO_SUCH_HOME_WARP.create()
         }
         if (data.flag == 1) {                                                       //黑名单模式
@@ -195,6 +211,7 @@ object HomeWarpManager: PersistentState() {
         }
         val newPermissionString = composeString(data)
         changeHomeWarpPermissiongString(warpName, newPermissionString)
+        queueSave()
     }
 
     fun getHomeWarp(warpName: String?): WarpLocation? {
@@ -202,12 +219,12 @@ object HomeWarpManager: PersistentState() {
     }
 
     @Throws(CommandSyntaxException::class)
-    fun checkPermission(warpName: String, player: ServerPlayerEntity): Boolean {
+    fun checkPermission(warpName: String, player: ServerPlayer): Boolean {
         val warpLocation = homeWarps[warpName]
         val permissionString = warpLocation!!.permissionString
         val data = parseString(permissionString)
-        if (data.flag == 0 && (player.uuidAsString == data.owner || data.joinlist.contains(player.uuidAsString))) return true
-        if (data.flag == 1 && !data.blacklist.contains(player.uuidAsString)) return true
+        if (data.flag == 0 && (player.getStringUUID() == data.owner || data.joinlist.contains(player.getStringUUID()))) return true
+        if (data.flag == 1 && !data.blacklist.contains(player.getStringUUID())) return true
         return false
     }
 
@@ -215,30 +232,31 @@ object HomeWarpManager: PersistentState() {
         return this.homeWarps.keys.stream().toList()
     }
 
-    fun getAccessibleWarps(player: ServerPlayerEntity): List<MutableMap.MutableEntry<String, WarpLocation>> {
+    fun getAccessibleWarps(player: ServerPlayer): List<MutableMap.MutableEntry<String, WarpLocation>> {
         return this.homeWarps.entries.filter { loc: MutableMap.MutableEntry<String, WarpLocation> ->
             checkPermission(loc.value.name, player)
         }
     }
 
-    fun getOwnerWarps(player: ServerPlayerEntity): Stream<WarpLocation> {
+    fun getOwnerWarps(player: ServerPlayer): Stream<WarpLocation> {
         val warpStream = this.homeWarps.values.stream()
         return warpStream.filter { loc: WarpLocation ->
             val permissionString = loc.permissionString
             val data = parseString(permissionString)
-            data.owner == player.nameForScoreboard
+            data.owner == player.getStringUUID()
         }
     }
 
-    fun changeHomeWarpMode(warpName: String, senderPlayerEntity: ServerPlayerEntity) {
+    fun changeHomeWarpMode(warpName: String, senderPlayerEntity: ServerPlayer) {
         val warpLocation = homeWarps[warpName] ?: throw NO_SUCH_HOME_WARP.create()
         val senderPlayerData = PlayerData.access(senderPlayerEntity)
         val oldPermissionString = warpLocation.permissionString
         val data = parseString(oldPermissionString)
-        if (data.owner != senderPlayerEntity.uuidAsString) {
+        if (data.owner != senderPlayerEntity.getStringUUID()) {
             throw NO_SUCH_HOME_WARP.create()
         }
         changeHomeWarpPermissiongString(warpName, composeString(ParsedData(1 - data.flag, data.owner, data.joinlist, data.blacklist)))
+        queueSave()
         senderPlayerData.sendCommandFeedback("cmd.warp.home.mode.change")
     }
 
@@ -247,7 +265,7 @@ object HomeWarpManager: PersistentState() {
         val warpLocationNBT = warpLocation!!.asNbt()
         warpLocationNBT.remove("permissionString")
         warpLocationNBT.putString("permissionString", newPermissionString)
-        val newWarpLocation = WarpLocation.fromNbt(warpLocationNBT, warpLocation.name)
+        val newWarpLocation = WarpLocation.fromNbt(warpLocationNBT)
         homeWarps.remove(warpName)
         homeWarps.putCommand(
             warpName, newWarpLocation
@@ -285,11 +303,11 @@ object HomeWarpManager: PersistentState() {
         return sb.toString()
     }
 
-    fun getFreePermission(warpName: String, player: ServerPlayerEntity): Boolean {
+    fun getFreePermission(warpName: String, player: ServerPlayer): Boolean {
         val warpLocation = homeWarps[warpName]
         val permissionString = warpLocation!!.permissionString
         val data = parseString(permissionString)
-        val uuid = player.uuidAsString
+        val uuid = player.getStringUUID()
         return data.owner == uuid || data.joinlist.contains(uuid)
     }
 }
